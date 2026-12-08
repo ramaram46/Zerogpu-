@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 36" fill="none">
+  <rect x="2" y="2" width="32" height="32" rx="6" fill="#09090B"/>
+  <path d="M11 11.5H25V14.6L15.7 21.4H25V24.5H11V21.4L20.3 14.6H11V11.5Z" fill="#FFFFFF"/>
+  <text x="44" y="24.5" fill="#09090B" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="20" font-weight="700" letter-spacing="-0.03em">ZeroGPU</text>
+</svg>

@@ -1,0 +1,100 @@
+rules:
+  - id: zerogpu-no-shell-true
+    languages: [python]
+    message: "Subprocess called with shell=True enables OS command injection."
+    severity: ERROR
+    patterns:
+      - pattern-either:
+          - pattern: subprocess.$FUNC(..., shell=True, ...)
+          - pattern: os.system(...)
+          - pattern: os.popen(...)
+
+  - id: zerogpu-no-eval-exec-pickle
+    languages: [python]
+    message: "Dangerous dynamic code execution or unsafe deserialization detected."
+    severity: ERROR
+    patterns:
+      - pattern-either:
+          - pattern: eval(...)
+          - pattern: exec(...)
+          - pattern: pickle.loads(...)
+          - pattern: pickle.load(...)
+
+  - id: zerogpu-no-raw-sql-fstring
+    languages: [python]
+    message: "Raw SQL formatted with f-string can enable SQL injection."
+    severity: ERROR
+    patterns:
+      - pattern-either:
+          - pattern: $DB.execute(f"...")
+          - pattern: $DB.execute(text(f"..."))
+
+  - id: zerogpu-no-jwt-unverified-decode
+    languages: [python]
+    message: "JWT decoded without signature verification."
+    severity: ERROR
+    patterns:
+      - pattern-either:
+          - pattern: 'jwt.decode(..., options={"verify_signature": False}, ...)'
+          - pattern: jwt.get_unverified_claims(...)
+
+  - id: zerogpu-no-weak-hash
+    languages: [python]
+    message: "Weak hash algorithm MD5 or SHA1 used."
+    severity: WARNING
+    patterns:
+      - pattern-either:
+          - pattern: hashlib.md5(...)
+          - pattern: hashlib.sha1(...)
+
+  - id: zerogpu-no-react-dangerouslysetinnerhtml
+    languages: [ts, js]
+    message: "dangerouslySetInnerHTML can introduce DOM XSS."
+    severity: ERROR
+    pattern: dangerouslySetInnerHTML=...
+
+  - id: zerogpu-admin-route-must-require-admin
+    languages: [python]
+    paths:
+      include:
+        - "**/backend/app/routers/admin_router.py"
+    message: "Every /api/admin endpoint must enforce Depends(require_admin_user)."
+    severity: ERROR
+    patterns:
+      - pattern: |
+          @router.$METHOD($PATH, ...)
+          def $FUNC(...):
+              ...
+      - pattern-not: |
+          @router.$METHOD($PATH, ...)
+          def $FUNC(..., $U: User = Depends(require_admin_user), ...):
+              ...
+
+  - id: zerogpu-v1-route-must-require-api-key
+    languages: [python]
+    paths:
+      include:
+        - "**/backend/app/routers/openai_router.py"
+    message: "Every /v1 OpenAI endpoint must enforce Depends(get_user_by_api_key)."
+    severity: ERROR
+    patterns:
+      - pattern: |
+          @router.$METHOD($PATH, ...)
+          def $FUNC(...):
+              ...
+      - pattern-not: |
+          @router.$METHOD($PATH, ...)
+          def $FUNC(..., $U: User = Depends(get_user_by_api_key), ...):
+              ...
+
+  - id: zerogpu-hmac-must-use-compare-digest
+    languages: [python]
+    message: "Never compare HMAC digests with == or != (timing attack); use hmac.compare_digest."
+    severity: ERROR
+    patterns:
+      - pattern-either:
+          - pattern: hmac.new(...).hexdigest() == $SIG
+          - pattern: hmac.new(...).hexdigest() != $SIG
+          - pattern: $SIG == hmac.new(...).hexdigest()
+          - pattern: $SIG != hmac.new(...).hexdigest()
+

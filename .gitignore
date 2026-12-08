@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.env
+backend/.zerogpu_jwt_secret
+backend/*.db
+backend/*.db-wal
+backend/*.db-shm
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+deploy/www/
+engine/llama.cpp/
+engine/bin/
+data/models/*
+!data/models/.gitkeep
+screenshots/
+uploads/

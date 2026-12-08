@@ -1,0 +1,13 @@
+{
+  "architecture": "x86_64",
+  "cpu_model": "Intel(R) Xeon(R) Processor @ 2.60GHz",
+  "cores": 2,
+  "total_ram_mb": 1982,
+  "cuda_enabled": false,
+  "rpc_enabled": true,
+  "kernels": ["OpenBLAS","GGML_RPC","AVX","AVX2","FMA","F16C"],
+  "llama_quantize_bin": "/home/user/engine/llama.cpp/build/bin/llama-quantize",
+  "llama_bench_bin": "/home/user/engine/llama.cpp/build/bin/llama-bench",
+  "llama_server_bin": "/home/user/engine/llama.cpp/build/bin/llama-server",
+  "rpc_server_bin": "/home/user/engine/llama.cpp/build/bin/rpc-server"
+}

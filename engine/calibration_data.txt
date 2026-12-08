@@ -1,0 +1,132 @@
+# ZeroGPU 99.5% Intelligence-Preserving Importance-Matrix Calibration Corpus
+# Domain Mix: Multi-Step Deductive Logic, Python & JavaScript Algorithms, Mathematical Proofs, & Factual Q&A
+
+## Section 1: Multi-Step Deductive & Syllogistic Reasoning
+Puzzle 1: Five servers (Alpha, Beta, Gamma, Delta, Epsilon) process pure-CPU inference shards in a strict linear pipeline.
+- Alpha runs strictly before Gamma, and Gamma runs strictly before Epsilon.
+- Delta does not run first and does not run last, and Delta runs immediately after Beta.
+- Gamma runs immediately after Delta.
+Step-by-step deduction:
+1. Since Delta runs immediately after Beta and Gamma runs immediately after Delta, the contiguous block (Beta -> Delta -> Gamma) must appear in order.
+2. Alpha runs before Gamma, and Epsilon runs after Gamma.
+3. Could Alpha be after Beta? If Beta were first, Beta -> Delta -> Gamma would occupy positions 1, 2, 3, forcing Alpha into position 4 (after Gamma), which contradicts Alpha running before Gamma.
+4. Therefore Alpha must precede the block (Beta -> Delta -> Gamma), placing Alpha at 1, Beta at 2, Delta at 3, Gamma at 4, and Epsilon at 5.
+Conclusion: The unique execution order is Alpha, Beta, Delta, Gamma, Epsilon.
+
+Puzzle 2: Three boxes are labeled "INT4 Only", "INT2 Only", and "Mixed INT4 & INT2", and every single label is guaranteed to be incorrect. You may draw exactly one tensor block from one box without looking inside. Which box do you sample from to determine all three contents with certainty?
+Step-by-step deduction:
+1. Always sample from the box labeled "Mixed INT4 & INT2". Because all labels are false, this box cannot be mixed; it must contain purely INT4 or purely INT2.
+2. Suppose the drawn tensor is INT4. Then the "Mixed" box actually holds "INT4 Only".
+3. That leaves the boxes labeled "INT4 Only" and "INT2 Only" to hold "INT2 Only" and "Mixed". Since the box labeled "INT2 Only" cannot actually be "INT2 Only", it must hold "Mixed INT4 & INT2", leaving the box labeled "INT4 Only" to hold "INT2 Only".
+
+## Section 2: Python & JavaScript Systems Engineering & Algorithms
+```python
+from collections import deque
+from typing import Dict, List, Optional, Tuple
+import heapq
+
+
+def dijkstra_shortest_paths(
+    graph: Dict[str, List[Tuple[str, float]]], source: str
+) -> Tuple[Dict[str, float], Dict[str, Optional[str]]]:
+    """Compute shortest-path distances and predecessors from source using a binary min-heap."""
+    dist: Dict[str, float] = {node: float("inf") for node in graph}
+    prev: Dict[str, Optional[str]] = {node: None for node in graph}
+    dist[source] = 0.0
+    pq: List[Tuple[float, str]] = [(0.0, source)]
+
+    while pq:
+        current_d, u = heapq.heappop(pq)
+        if current_d > dist[u]:
+            continue
+        for v, weight in graph.get(u, []):
+            candidate = current_d + weight
+            if candidate < dist.get(v, float("inf")):
+                dist[v] = candidate
+                prev[v] = u
+                heapq.heappush(pq, (candidate, v))
+    return dist, prev
+
+
+class LRUMmapModelCache:
+    """Deterministic single-slot or multi-slot LRU cache for memory-mapped GGUF weights."""
+
+    def __init__(self, capacity: int = 1) -> None:
+        self.capacity = max(1, capacity)
+        self._order: deque[str] = deque()
+        self._store: Dict[str, object] = {}
+
+    def get(self, key: str) -> Optional[object]:
+        if key not in self._store:
+            return None
+        self._order.remove(key)
+        self._order.append(key)
+        return self._store[key]
+
+    def put(self, key: str, value: object) -> Optional[str]:
+        evicted: Optional[str] = None
+        if key in self._store:
+            self._order.remove(key)
+        elif len(self._store) >= self.capacity:
+            evicted = self._order.popleft()
+            self._store.pop(evicted, None)
+        self._store[key] = value
+        self._order.append(key)
+        return evicted
+```
+
+```javascript
+/**
+ * Async token-bucket rate limiter and deterministic retry backoff in JavaScript.
+ */
+export function topologicalSort(adjacency) {
+  const inDegree = new Map();
+  for (const [node, neighbors] of Object.entries(adjacency)) {
+    if (!inDegree.has(node)) inDegree.set(node, 0);
+    for (const next of neighbors) {
+      inDegree.set(next, (inDegree.get(next) || 0) + 1);
+    }
+  }
+  const queue = [];
+  for (const [node, deg] of inDegree.entries()) {
+    if (deg === 0) queue.push(node);
+  }
+  const order = [];
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    order.push(cur);
+    for (const next of adjacency[cur] || []) {
+      const updated = inDegree.get(next) - 1;
+      inDegree.set(next, updated);
+      if (updated === 0) queue.push(next);
+    }
+  }
+  if (order.length !== inDegree.size) {
+    throw new Error("Cycle detected in directed dependency graph.");
+  }
+  return order;
+}
+```
+
+## Section 3: Mathematical Proofs & Quantitative Analysis
+Theorem 1 (Irrationality of sqrt(2)):
+Assume for contradiction that sqrt(2) = p / q where p, q are positive integers with gcd(p, q) = 1.
+Squaring both sides gives 2 = p^2 / q^2, hence p^2 = 2 * q^2.
+Since p^2 is divisible by 2 and 2 is prime, p must be divisible by 2; write p = 2k for some integer k.
+Substituting yields (2k)^2 = 4k^2 = 2q^2, so q^2 = 2k^2, which implies q is also divisible by 2.
+Thus 2 divides both p and q, contradicting gcd(p, q) = 1. Therefore sqrt(2) is irrational. Q.E.D.
+
+Theorem 2 (Closed-Form Geometric & Arithmetic Series and KL Divergence):
+For any real r != 1 and positive integer n, S_n = 1 + r + r^2 + ... + r^(n-1).
+Multiplying by r gives r * S_n = r + r^2 + ... + r^n. Subtracting yields (1 - r) * S_n = 1 - r^n, so S_n = (1 - r^n) / (1 - r).
+In importance-matrix quantization, minimizing layer output reconstruction error E[||W X - Q(W) X||_2^2] weights each column j of W by the second moment diag(X X^T)_jj measured on calibration activations, preserving critical attention query/key projections and LM head logits.
+
+## Section 4: Factual Computer Science, Physics & General Knowledge Q&A
+Q: Why does memory-mapped I/O (`mmap`) prevent container out-of-memory crashes during pure-CPU LLM inference?
+A: `mmap` maps the read-only `.gguf` tensor pages directly into the virtual address space backed by the OS page cache rather than duplicating weights in anonymous heap allocations, allowing clean kernel page reclamation under memory pressure.
+
+Q: What is the difference between token embedding / LM head quantization (`Q6_K`) and interior block quantization (`IQ2_XS` / `IQ3_XXS`)?
+A: The input `token_embd.weight` and output `output.weight` tensors directly map discrete vocabulary IDs into continuous hidden states and back into next-token log-probabilities. Keeping these boundary tensors at 6-bit (`Q6_K`) preserves lexical fidelity and output calibration while compressing interior MLP and attention matrices to 2.3–3.1 bits per weight with an importance matrix (`imatrix.dat`).
+
+Q: State the time and space complexity of merge sort, quicksort, and binary search.
+A: Merge sort runs in O(n log n) worst-case time and O(n) auxiliary space. Quicksort runs in O(n log n) average time, O(n^2) worst-case time, and O(log n) stack space. Binary search on a sorted array runs in O(log n) time and O(1) space.

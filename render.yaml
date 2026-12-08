@@ -1,0 +1,44 @@
+# ==============================================================================
+# Render 1-Click Docker Blueprint (100% Pure-CPU — Port 7860)
+# Docs: https://render.com/docs/blueprint-spec
+# ==============================================================================
+services:
+  - type: web
+    name: zerogpu
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "7860"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        value: "zerogpu@gmail.com"
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: REQUIRE_ADMIN_PIN
+        value: "true"
+      - key: ADMIN_PIN
+        sync: false
+      - key: FOUNDER_REPLY_EMAIL
+        value: "zerogpu@gmail.com"
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: ENABLE_PAYMENTS
+        value: "false"
+      - key: TRIAL_CREDIT_CAP
+        value: "25"
+      - key: FREE_DAILY_TOKENS
+        value: "100000"
+      - key: MAX_LOADED_MODELS
+        value: "1"
