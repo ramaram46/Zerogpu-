@@ -91,7 +91,7 @@ No admin panel. No complex setup. No extra checkboxes.
 
 ## 📬 Contact
 
-- **Email:** zerogpu@gmail.com
+- **Email:** ramaramsuthar46@gmail.com
 - **GitHub Issues:** Report bugs or ask questions here
 
 ---
