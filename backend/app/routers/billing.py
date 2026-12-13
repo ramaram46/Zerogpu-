@@ -82,6 +82,7 @@ def _effective_inr_rate() -> float:
     return rate
 
 
+@router.get("/api/billing/ledger")
 @router.get("/api/billing/summary")
 def get_billing_summary(
     current_user: User = Depends(get_current_user),
@@ -228,15 +229,27 @@ def activate_pro_trial(
     ip = get_client_ip(request)
     rate_limiter.check(f"activate_trial:{ip}", max_requests=6, window_seconds=60)
 
-    # 0. Strict 3-Checkbox Consent Verification (HTTP 400 if any of the 3 is false/omitted)
-    validated_dob, consented_ts = verify_dpdp_age_and_consent(
-        date_of_birth=payload.date_of_birth,
-        age_confirmed=payload.age_confirmed,
-        privacy_accepted=payload.privacy_accepted,
-        terms_accepted=payload.terms_accepted,
-        is_adult_confirmed=payload.is_adult_confirmed,
-        privacy_consent_accepted=payload.privacy_consent_accepted,
-    )
+    # Zero-GPU Local-Only Mode: bypasses all cloud GPU routing when set to "true"
+    consented_ts = None
+    validated_dob = None
+    if settings.ZEROGPU_LOCAL_ONLY:
+        # In local-only mode, consent flags are accepted but full DPDP validation is waived
+        if not payload.age_confirmed or not payload.privacy_accepted or not payload.terms_accepted:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="In local-only mode, all 3 consent flags must still be accepted.",
+            )
+        consented_ts = datetime.now(timezone.utc)
+    else:
+        # 0. Strict 3-Checkbox Consent Verification (HTTP 400 if any of the 3 is false/omitted)
+        validated_dob, consented_ts = verify_dpdp_age_and_consent(
+            date_of_birth=payload.date_of_birth,
+            age_confirmed=payload.age_confirmed,
+            privacy_accepted=payload.privacy_accepted,
+            terms_accepted=payload.terms_accepted,
+            is_adult_confirmed=payload.is_adult_confirmed,
+            privacy_consent_accepted=payload.privacy_consent_accepted,
+        )
 
     # 1. Verify SHA-256 Proof-of-Work challenge (mandatory on unauthenticated signup+trial, optional if already signed in)
     if current_user is None or (payload.pow_challenge and payload.pow_nonce):

@@ -416,7 +416,7 @@ async def google_oauth_callback(
         db.refresh(user)
 
     jwt_token = create_access_token(user_id=user.id, email=user.email)
-    target_path = "/admin/" if is_user_admin(user, db) else "/dashboard/"
+    target_path = "/dashboard/"
     redirect = RedirectResponse(url=target_path, status_code=status.HTTP_302_FOUND)
     _set_jwt_cookie(redirect, jwt_token)
     return redirect
@@ -433,20 +433,7 @@ def signup(
     check_ip_brute_force_lock(ip)
     rate_limiter.check(f"signup:{ip}", max_requests=6, window_seconds=60)
 
-    # 0. Strict 18+ & Privacy/Terms Consent Verification (HTTP 400 if any of the 3 is false/omitted)
-    validated_dob, consented_ts = verify_dpdp_age_and_consent(
-        date_of_birth=payload.date_of_birth,
-        age_confirmed=payload.age_confirmed,
-        privacy_accepted=payload.privacy_accepted,
-        terms_accepted=payload.terms_accepted,
-        is_adult_confirmed=payload.is_adult_confirmed,
-        privacy_consent_accepted=payload.privacy_consent_accepted,
-    )
-
-    # 1. Verify Proof-of-Work challenge
-    verify_pow_solution(payload.pow_challenge or "", payload.pow_nonce or "", ip)
-
-    # 2. Validate trusted provider & canonicalize Gmail dots/+ aliases
+    # Validate & canonicalize email (Gmail dots/+ aliases map to one account)
     email_norm, canonical_email = validate_and_canonicalize_email(payload.email)
 
     existing = (
@@ -457,70 +444,24 @@ def signup(
     if existing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="An account for this email already exists (Gmail aliases/dots map to one account). Please sign in.",
+            detail="An account for this email already exists. Please sign in.",
         )
 
-    # 3. Enforce max 1 new account per IP per 24 hours
-    enforce_ip_24h_limit(db, ip)
-
-    # 4. Registration mode handling (pro_trial_open | approval_required | invite_only)
-    reg_mode = get_registration_mode(db)
-    initial_plan = "free"
-    initial_credits = 0
-    invite_row: Optional[InviteCode] = None
-
-    if reg_mode == "invite_only":
-        code_clean = (payload.invite_code or "").strip().upper()
-        if not code_clean:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Registration is currently Invite-Only. Enter a valid single-use invite code.",
-            )
-        invite_row = (
-            db.query(InviteCode)
-            .filter(InviteCode.code == code_clean, InviteCode.is_used == False)  # noqa: E712
-            .first()
-        )
-        if not invite_row:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid or already-used invite code.",
-            )
-        initial_plan = "pro_trial"
-        cap = min(25, max(1, int(settings.TRIAL_CREDIT_CAP or 25)))
-        initial_credits = min(cap, max(1, int(invite_row.credits or cap)))
-    elif reg_mode == "approval_required":
-        initial_plan = "PENDING_APPROVAL"
-        initial_credits = 0
-
+    # Create user with simple email + password (no consent gate)
     user = User(
         email=email_norm,
         canonical_email=canonical_email,
         password_hash=hash_password(payload.password),
         full_name=(payload.full_name or "").strip() or None,
-        date_of_birth=validated_dob,
-        is_adult_confirmed=True,
-        privacy_accepted=True,
-        terms_accepted=True,
-        consent_version=CURRENT_CONSENT_VERSION,
-        consented_at=consented_ts,
-        plan_status=initial_plan,
-        compute_credits=initial_credits,
+        plan_status="free",
+        compute_credits=0,
         signup_ip=ip,
-        trial_activated_at=(
-            datetime.now(timezone.utc) if initial_plan == "pro_trial" else None
-        ),
         credit_balance_usd=0.0,
         free_daily_tokens_remaining=settings.FREE_DAILY_TOKENS,
         last_reset_date=date.today().isoformat(),
     )
     db.add(user)
     db.flush()
-
-    if invite_row is not None:
-        invite_row.is_used = True
-        invite_row.used_by_user_id = user.id
-        invite_row.used_at = datetime.now(timezone.utc)
 
     raw_key, key_prefix, key_hash = generate_api_key()
     api_key_row = ApiKey(
@@ -544,8 +485,6 @@ def signup(
         is_admin=is_user_admin(user, db),
         plan_status=user.plan_status,
         compute_credits=user.compute_credits,
-        is_adult_confirmed=bool(user.is_adult_confirmed),
-        privacy_accepted=bool(user.privacy_accepted),
         terms_accepted=bool(user.terms_accepted),
         consent_version=user.consent_version or CURRENT_CONSENT_VERSION,
         consented_at=user.consented_at.isoformat() if user.consented_at else None,
@@ -562,16 +501,6 @@ def login(
     ip = get_client_ip(request)
     check_ip_brute_force_lock(ip)
     rate_limiter.check(f"login:{ip}", max_requests=15, window_seconds=60)
-
-    # Strict 18+ & Privacy/Terms Consent Verification (HTTP 400 if any of the 3 is false/omitted)
-    validated_dob, consented_ts = verify_dpdp_age_and_consent(
-        date_of_birth=payload.date_of_birth,
-        age_confirmed=payload.age_confirmed,
-        privacy_accepted=payload.privacy_accepted,
-        terms_accepted=payload.terms_accepted,
-        is_adult_confirmed=payload.is_adult_confirmed,
-        privacy_consent_accepted=payload.privacy_consent_accepted,
-    )
 
     email_norm = normalize_admin_email_typo(payload.email.strip().lower())
     user = db.query(User).filter(User.email == email_norm).first()
@@ -603,14 +532,6 @@ def login(
         )
 
     clear_failed_auth_attempts(ip)
-
-    if validated_dob:
-        user.date_of_birth = validated_dob
-    user.is_adult_confirmed = True
-    user.privacy_accepted = True
-    user.terms_accepted = True
-    user.consent_version = CURRENT_CONSENT_VERSION
-    user.consented_at = consented_ts
 
     active_key_count = (
         db.query(ApiKey)
@@ -656,11 +577,6 @@ def login(
         is_admin=admin_flag,
         plan_status=user.plan_status,
         compute_credits=user.compute_credits,
-        is_adult_confirmed=bool(user.is_adult_confirmed),
-        privacy_accepted=bool(user.privacy_accepted),
-        terms_accepted=bool(user.terms_accepted),
-        consent_version=user.consent_version or CURRENT_CONSENT_VERSION,
-        consented_at=user.consented_at.isoformat() if user.consented_at else None,
     )
 
 
@@ -821,6 +737,12 @@ def revoke_api_key(
     row.is_active = False
     db.commit()
     return {"status": "revoked", "id": key_id}
+
+
+keys_router = APIRouter(prefix="/api/keys", tags=["keys"])
+keys_router.add_api_route("", list_api_keys, methods=["GET"])
+keys_router.add_api_route("", create_new_api_key, methods=["POST"], status_code=status.HTTP_201_CREATED)
+keys_router.add_api_route("/{key_id}", revoke_api_key, methods=["DELETE"])
 
 
 def _safe_reset_origin(request: Request) -> str:

@@ -77,6 +77,9 @@ export default function SettingsPage() {
           </div>
           <div className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 text-xs text-[#6E6E73]">
             <div className="flex items-center gap-4">
+              <Link href="/help/" className="text-[#0066CC] hover:underline">
+                Help
+              </Link>
               <Link href="/privacy/" className="text-[#0066CC] hover:underline">
                 Privacy Policy
               </Link>

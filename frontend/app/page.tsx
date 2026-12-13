@@ -28,26 +28,29 @@ interface HealthSummary {
 }
 
 const QUANT_SPECS = {
+  IQ2_XS: {
+    title: "IQ2_XS · 2.31-bit imatrix + Q6_K heads",
+    bpw: "2.31 bpw",
+    heads: "Q6_K / Q8_0 I/O heads",
+    note: "Importance-matrix vector quantization with automatic perplexity verification against FP16.",
+  },
+  IQ3_XXS: {
+    title: "IQ3_XXS · 3.06-bit imatrix + Q6_K heads",
+    bpw: "3.06 bpw",
+    heads: "Q6_K / Q8_0 I/O heads",
+    note: "Sub-4-bit quantized blocks calibrated on logic, code, and mathematical corpora for CPU inference.",
+  },
+  IQ1_S: {
+    title: "IQ1_S · 1.56-bit imatrix",
+    bpw: "1.56 bpw",
+    heads: "Q6_K / Q8_0 I/O heads",
+    note: "Sub-2-bit compression designed for multi-node CPU RAM pooling over TCP RPC.",
+  },
   Q4_K_M: {
     title: "Q4_K_M · 4-bit K-quant",
     bpw: "4.85 bpw",
-    reduction: "70% smaller",
-    barPct: 30.3,
-    note: "Recommended production balance for instruction-tuned checkpoints on AVX2, AVX-512, and ARM NEON.",
-  },
-  IQ2_XXS: {
-    title: "IQ2_XXS · 2.06-bit calibrated",
-    bpw: "2.06 bpw",
-    reduction: "87% smaller",
-    barPct: 12.9,
-    note: "Importance-matrix vector quantization for running larger models inside tight CPU memory budgets.",
-  },
-  IQ1_S: {
-    title: "IQ1_S · 1.56-bit ultra-compact",
-    bpw: "1.56 bpw",
-    reduction: "90% smaller",
-    barPct: 9.8,
-    note: "Extreme sub-2-bit compression designed for multi-node CPU RAM pooling over TCP RPC.",
+    heads: "Q6_K / Q8_0 I/O heads",
+    note: "4-bit K-quant format for instruction-tuned checkpoints on AVX2, AVX-512, and ARM NEON.",
   },
 } as const;
 
@@ -59,10 +62,10 @@ export default function LandingPage() {
   const [health, setHealth] = useState<HealthSummary | null>(null);
   const [sdkTab, setSdkTab] = useState<"python" | "node" | "curl">("python");
   const [selectedSpec, setSelectedSpec] = useState<
-    "Q4_K_M" | "IQ2_XXS" | "IQ1_S"
-  >("Q4_K_M");
+    "IQ2_XS" | "IQ3_XXS" | "IQ1_S" | "Q4_K_M"
+  >("IQ2_XS");
   const [copiedCode, setCopiedCode] = useState(false);
-  const [origin, setOrigin] = useState("https://api.zerogpu.dev");
+  const [origin, setOrigin] = useState("http://localhost:7860");
 
   useEffect(() => {
     const token = getJwtToken();
@@ -96,7 +99,7 @@ export default function LandingPage() {
   const sampleModel =
     benchmarks[0]?.model && benchmarks[0]?.preset
       ? `${benchmarks[0].model}:${benchmarks[0].preset}`
-      : "Qwen/Qwen2.5-0.5B-Instruct:Q4_K_M";
+      : `<org>/<model>:${selectedSpec}`;
 
   const codeSnippets: Record<"python" | "node" | "curl", string> = {
     python: `from openai import OpenAI
@@ -297,7 +300,7 @@ console.log(res.choices[0].message.content);`,
                       Weight compression
                     </span>
                     <div className="zg-segmented !bg-[#E8E8ED]">
-                      {(["Q4_K_M", "IQ2_XXS", "IQ1_S"] as const).map((q) => (
+                      {(["IQ2_XS", "IQ3_XXS", "IQ1_S", "Q4_K_M"] as const).map((q) => (
                         <button
                           key={q}
                           type="button"
@@ -312,37 +315,19 @@ console.log(res.choices[0].message.content);`,
                     </div>
                   </div>
 
-                  <div className="rounded-lg bg-[#FFFFFF] border border-[#E6E8EC] p-4 space-y-3.5">
+                  <div className="rounded-lg bg-[#FFFFFF] border border-[#E6E8EC] p-4 space-y-3">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="text-[13px] font-medium text-[#1D1D1F]">
                         {spec.title}
                       </span>
-                      <span className="font-mono text-xs font-semibold text-[#0E7A4E] zg-tabular">
-                        {spec.reduction}
+                      <span className="font-mono text-xs font-semibold text-[#1D1D1F] zg-tabular">
+                        {spec.bpw}
                       </span>
                     </div>
 
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between text-[11px] font-mono text-[#6E6E73] zg-tabular">
-                        <span>FP16 source</span>
-                        <span>16.00 bpw</span>
-                      </div>
-                      <div className="w-full h-1.5 rounded-full bg-[#E6E8EC] overflow-hidden">
-                        <div className="h-full bg-[#B8BEC6] w-full" />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between text-[11px] font-mono text-[#1D1D1F] zg-tabular">
-                        <span>{selectedSpec} GGUF</span>
-                        <span className="font-semibold">{spec.bpw}</span>
-                      </div>
-                      <div className="w-full h-1.5 rounded-full bg-[#E6E8EC] overflow-hidden">
-                        <div
-                          style={{ width: `${spec.barPct}%` }}
-                          className="h-full bg-[#1D1D1F] rounded-full"
-                        />
-                      </div>
+                    <div className="flex justify-between text-[11px] font-mono text-[#6E6E73] zg-tabular pt-1 border-t border-[#EDF0F4]">
+                      <span>Head protection</span>
+                      <span className="text-[#1D1D1F]">{spec.heads}</span>
                     </div>
 
                     <p className="text-xs text-[#6E6E73] leading-relaxed">
@@ -384,7 +369,7 @@ console.log(res.choices[0].message.content);`,
                     </div>
                   ) : (
                     <div className="text-xs text-[#6E6E73]">
-                      {cpu?.cpu_model || "Pure-CPU runtime online"}
+                      No models compressed yet.
                     </div>
                   )}
                 </div>
@@ -536,7 +521,7 @@ console.log(res.choices[0].message.content);`,
                   </div>
                   <div className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-[#1D1D1F] shrink-0" />
-                    <span>Q4_K_M, IQ3_XS, IQ2_XXS &amp; IQ1_S formats</span>
+                    <span>IQ2_XS, IQ3_XXS, IQ1_S &amp; Q4_K_M formats</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-[#1D1D1F] shrink-0" />
@@ -586,6 +571,9 @@ console.log(res.choices[0].message.content);`,
             <span>Pure-CPU model compression &amp; inference</span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
+            <Link href="/help/" className="hover:text-[#1D1D1F]">
+              Help
+            </Link>
             <Link href="/privacy/" className="hover:text-[#1D1D1F]">
               Privacy
             </Link>

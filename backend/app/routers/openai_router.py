@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from ..auth import get_user_by_api_key, is_user_admin
+from ..config import settings
 from ..database import SessionLocal, get_db
 from ..models import CompressedModel, User
 from ..rate_limit import rate_limiter
@@ -179,10 +180,15 @@ async def create_chat_completion(
 
     await asyncio.to_thread(ensure_local_gguf_from_r2, target_model.file_path, user.id)
 
-    # Pre-flight Pure-CPU RAM & Distributed RPC Swarm Admission Check (raises clean HTTP 400 if insufficient)
-    swarm_info = get_online_swarm_summary(db)
-    swarm_rpc_arg = str(swarm_info.get("rpc_arg") or "")
-    swarm_free_ram_mb = float(swarm_info.get("free_ram_mb") or 0.0)
+    # Zero-GPU Local-Only Mode: bypasses all cloud / remote GPU routing
+    if settings.ZEROGPU_LOCAL_ONLY:
+        swarm_rpc_arg = ""
+        swarm_free_ram_mb = 0.0
+    else:
+        # Pre-flight Pure-CPU RAM & Distributed RPC Swarm Admission Check (raises clean HTTP 400 if insufficient)
+        swarm_info = get_online_swarm_summary(db)
+        swarm_rpc_arg = str(swarm_info.get("rpc_arg") or "")
+        swarm_free_ram_mb = float(swarm_info.get("free_ram_mb") or 0.0)
     evaluate_model_ram_routing(
         file_path=target_model.file_path,
         swarm_rpc_arg=swarm_rpc_arg,

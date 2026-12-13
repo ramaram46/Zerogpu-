@@ -18,8 +18,11 @@ import {
 import ConsoleShell from "@/components/ConsoleShell";
 import ProTrialModal from "@/components/ProTrialModal";
 import QuotaBanner from "@/components/QuotaBanner";
+import TelemetryBadge from "@/components/TelemetryBadge";
 import {
   CompressedModelItem,
+  PopularModel,
+  PopularModelsResponse,
   QuantPreset,
   SwarmSummary,
   UserProfile,
@@ -28,16 +31,21 @@ import {
   getJwtToken,
 } from "@/components/api";
 
-const SAMPLE_REPOS = [
-  "Qwen/Qwen2.5-0.5B-Instruct",
-  "HuggingFaceTB/SmolLM2-135M-Instruct",
-];
+interface ClusterNodeItem {
+  id: number;
+  name: string;
+  host_port: string;
+  cpu_cores: number;
+  free_ram_mb: number;
+  is_online: boolean;
+  latency_ms: number | null;
+}
 
 const PRESET_OPTIONS: { id: QuantPreset; label: string; hint: string }[] = [
-  { id: "IQ2_XS", label: "IQ2_XS", hint: "2.3-bit · 99.5% IQ Lock" },
-  { id: "IQ3_XXS", label: "IQ3_XXS", hint: "3.1-bit · High-Fidelity" },
+  { id: "IQ2_XS", label: "IQ2_XS", hint: "2.3-bit · ~70-80% IQ" },
+  { id: "IQ3_XXS", label: "IQ3_XXS", hint: "3.1-bit · ~80-85% IQ" },
   { id: "IQ1_S", label: "IQ1_S", hint: "1.6-bit · Trillion MoE" },
-  { id: "Q4_K_M", label: "Q4_K_M", hint: "4-bit · Balanced" },
+  { id: "Q4_K_M", label: "Q4_K_M", hint: "4-bit · ~90-95% IQ (Balanced)" },
 ];
 
 function StatusIndicator({ status }: { status: CompressedModelItem["status"] }) {
@@ -76,9 +84,10 @@ function StatusIndicator({ status }: { status: CompressedModelItem["status"] }) 
 export default function ModelsPage() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [models, setModels] = useState<CompressedModelItem[]>([]);
+  const [clusterNodes, setClusterNodes] = useState<ClusterNodeItem[]>([]);
   const [queueDepth, setQueueDepth] = useState<number>(0);
   const [swarmSummary, setSwarmSummary] = useState<SwarmSummary | null>(null);
-  const [hfRepoId, setHfRepoId] = useState("Qwen/Qwen2.5-0.5B-Instruct");
+  const [hfRepoId, setHfRepoId] = useState("");
   const [quantType, setQuantType] = useState<QuantPreset>("IQ2_XS");
   const [hfToken, setHfToken] = useState("");
   const [showTokenInput, setShowTokenInput] = useState(false);
@@ -101,10 +110,39 @@ export default function ModelsPage() {
   const [logs, setLogs] = useState<string[]>([]);
   const logBoxRef = useRef<HTMLDivElement | null>(null);
 
+  const [popularModels, setPopularModels] = useState<PopularModel[]>([]);
+  const [defaultModel, setDefaultModel] = useState<{
+    hf_repo_id: string;
+    quant_type: QuantPreset;
+  } | null>(null);
+
   const refreshProfile = useCallback(() => {
     apiFetch<UserProfile>("/api/auth/me")
       .then(setProfile)
       .catch(() => {});
+  }, []);
+
+  const loadPopularModels = useCallback(async () => {
+    try {
+      const res = await apiFetch<PopularModelsResponse>("/api/models/popular");
+      setPopularModels(res.popular_models || []);
+      if (res.default_model) {
+        const def = res.popular_models?.find(
+          (m) => m.hf_repo_id === res.default_model
+        );
+        setDefaultModel({
+          hf_repo_id: res.default_model,
+          quant_type: res.default_quant || "Q4_K_M",
+        });
+        // Pre-fill the form with the default model
+        if (def) {
+          setHfRepoId(def.hf_repo_id);
+          setQuantType(def.quant_type);
+        }
+      }
+    } catch {
+      // Popular models are optional; silently fail
+    }
   }, []);
 
   useEffect(() => {
@@ -123,6 +161,9 @@ export default function ModelsPage() {
       setModels(list);
       setQueueDepth(res.queue_depth || 0);
       if (res.swarm_summary) setSwarmSummary(res.swarm_summary);
+      apiFetch<{ nodes: ClusterNodeItem[] }>("/api/cluster/nodes")
+        .then((cRes) => setClusterNodes(cRes.nodes || []))
+        .catch(() => {});
       const running = list.find(
         (m) => m.status === "COMPRESSING" || m.status === "QUEUED"
       );
@@ -137,9 +178,10 @@ export default function ModelsPage() {
 
   useEffect(() => {
     loadModels();
+    loadPopularModels();
     const poll = setInterval(loadModels, 4000);
     return () => clearInterval(poll);
-  }, [loadModels]);
+  }, [loadModels, loadPopularModels]);
 
   useEffect(() => {
     if (!activeLogModelId) return;
@@ -373,11 +415,85 @@ export default function ModelsPage() {
           </div>
         )}
 
+        {/* Real-time Telemetry Badges (Module 5) */}
+        <TelemetryBadge className="mb-2" />
+
         <QuotaBanner
           profile={profile}
           onOpenProModal={() => setProModalOpen(true)}
           onUpdated={refreshProfile}
         />
+
+        {/* Popular Models Quick-Select */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-[15px] font-semibold text-[#1D1D1F]">
+              Popular Models
+            </h2>
+            <span className="text-xs text-[#6E6E73]">
+              One-click compress & deploy
+            </span>
+          </div>
+          {popularModels.length > 0 ? (
+            <div className="zg-card rounded-xl p-4 sm:p-5 space-y-3">
+              <div className="flex items-center gap-2 sm:flex-col sm:items-start">
+                <span className="text-[11px] font-medium text-[#6E6E73] uppercase tracking-wider">
+                  Default: {defaultModel?.hf_repo_id || "Qwen/Qwen2.5-Coder-3B-Instruct"}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {popularModels.map((m) => (
+                  <button
+                    key={m.hf_repo_id}
+                    type="button"
+                    onClick={() => {
+                      setHfRepoId(m.hf_repo_id);
+                      setQuantType(m.quant_type);
+                    }}
+                    className={`zg-card p-3 sm:p-4 rounded-lg border transition-all hover:border-[#0066CC] hover:bg-[#F5F5F7] cursor-pointer ${
+                      m.is_default
+                        ? "border-[#0066CC] bg-[#F0F7FF]"
+                        : "border-[#EDF0F4]"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between mb-1.5">
+                      <span className="font-medium text-[#1D1D1F] text-sm">
+                        {m.label}
+                      </span>
+                      {m.is_default && (
+                        <span className="text-[10px] px-2 py-0.5 rounded bg-[#0066CC] text-white font-medium">
+                          DEFAULT
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-[#6E6E73] font-mono mb-1.5">
+                      {m.hf_repo_id}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-[10px] text-[#425466] mb-2">
+                      <div>
+                        <div className="text-[#6E6E73]">Params</div>
+                        <div>{m.params_b}B</div>
+                      </div>
+                      <div>
+                        <div className="text-[#6E6E73]">RAM</div>
+                        <div>{m.estimated_ram_gb} GB</div>
+                      </div>
+                      <div>
+                        <div className="text-[#6E6E73]">IQ</div>
+                        <div>{m.iq_retention_pct}%</div>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-[#6E6E73]">{m.hint}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl bg-[#F5F5F7] border border-[#E6E8EC] p-4 text-center text-[13px] text-[#6E6E73]">
+              Loading popular models…
+            </div>
+          )}
+        </section>
 
         {/* Conversion Card */}
         <section>
@@ -456,26 +572,8 @@ export default function ModelsPage() {
               </div>
             </div>
 
-            {/* Secondary Controls: Sample Repos + Optional Gated Token */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-[#6E6E73]">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span>Examples:</span>
-                {SAMPLE_REPOS.map((repo) => (
-                  <button
-                    key={repo}
-                    type="button"
-                    onClick={() => setHfRepoId(repo)}
-                    className={`font-mono px-2 py-0.5 rounded-md border ${
-                      hfRepoId === repo
-                        ? "bg-[#F5F5F7] border-[#1D1D1F] text-[#1D1D1F]"
-                        : "bg-[#FFFFFF] border-[#E6E8EC] hover:border-[#B8BEC6] text-[#425466]"
-                    }`}
-                  >
-                    {repo}
-                  </button>
-                ))}
-              </div>
-
+            {/* Secondary Controls: Optional Gated Token */}
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-1 text-xs text-[#6E6E73]">
               <button
                 type="button"
                 onClick={() => setShowTokenInput((v) => !v)}
@@ -580,8 +678,7 @@ export default function ModelsPage() {
 
           {models.length === 0 ? (
             <div className="rounded-xl bg-[#F5F5F7] border border-[#E6E8EC] p-10 text-center text-[13.5px] text-[#6E6E73]">
-              No converted models yet. Choose a repository above to build your
-              first GGUF artifact.
+              No models compressed yet.
             </div>
           ) : (
             <>
@@ -791,6 +888,56 @@ export default function ModelsPage() {
                 ))}
               </div>
             </>
+          )}
+        </section>
+
+        {/* Cluster Nodes Ledger (GET /api/cluster/nodes) */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-[15px] font-semibold text-[#1D1D1F]">
+              Cluster nodes
+            </h2>
+            <span className="text-xs text-[#6E6E73] zg-tabular">
+              {clusterNodes.length}{" "}
+              {clusterNodes.length === 1 ? "node" : "nodes"}
+            </span>
+          </div>
+
+          {clusterNodes.length === 0 ? (
+            <div className="rounded-xl bg-[#F5F5F7] border border-[#E6E8EC] p-8 text-center text-[13.5px] text-[#6E6E73]">
+              No cluster nodes connected yet.
+            </div>
+          ) : (
+            <div className="zg-card rounded-xl overflow-hidden">
+              <table className="w-full text-left border-collapse text-[13px] zg-tabular">
+                <thead>
+                  <tr className="border-b border-[#E6E8EC] bg-[#F7F8FA] text-[11.5px] font-medium text-[#6E6E73]">
+                    <th className="py-2.5 px-4">Node</th>
+                    <th className="py-2.5 px-3">Cores</th>
+                    <th className="py-2.5 px-3">Free RAM</th>
+                    <th className="py-2.5 px-4 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EDF0F4]">
+                  {clusterNodes.map((n) => (
+                    <tr key={n.id} className="hover:bg-[#FAFAFC]">
+                      <td className="py-3 px-4 font-mono text-xs text-[#1D1D1F]">
+                        {n.name}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-xs text-[#425466]">
+                        {n.cpu_cores}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-xs text-[#425466]">
+                        {(n.free_ram_mb / 1024).toFixed(1)} GB
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono text-xs text-[#1D1D1F]">
+                        {n.is_online ? "Online" : "Offline"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       </div>

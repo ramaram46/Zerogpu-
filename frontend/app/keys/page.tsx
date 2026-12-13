@@ -24,13 +24,11 @@ export default function ApiKeysPage() {
   const [codeTab, setCodeTab] = useState<"curl" | "python">("python");
   const [error, setError] = useState<string | null>(null);
   const [originUrl, setOriginUrl] = useState("http://localhost:7860");
-  const [exampleModel, setExampleModel] = useState(
-    "Qwen/Qwen2.5-0.5B-Instruct:Q4_K_M"
-  );
+  const [exampleModel, setExampleModel] = useState("<org>/<model>:IQ2_XS");
 
   const loadKeys = useCallback(() => {
     Promise.all([
-      apiFetch<{ api_keys: ApiKeyItem[] }>("/api/auth/api-keys"),
+      apiFetch<{ api_keys: ApiKeyItem[] }>("/api/keys"),
       apiFetch<{ models: CompressedModelItem[] }>("/api/models"),
     ])
       .then(([keyRes, modelRes]) => {
@@ -56,7 +54,7 @@ export default function ApiKeysPage() {
     setError(null);
     setCreating(true);
     try {
-      const res = await apiFetch<{ api_key: string }>("/api/auth/api-keys", {
+      const res = await apiFetch<{ api_key: string }>("/api/keys", {
         method: "POST",
         body: JSON.stringify({ name: keyName.trim() || "secret-key" }),
       });
@@ -74,7 +72,7 @@ export default function ApiKeysPage() {
   const handleRevoke = async (id: number) => {
     setError(null);
     try {
-      await apiFetch(`/api/auth/api-keys/${id}`, { method: "DELETE" });
+      await apiFetch(`/api/keys/${id}`, { method: "DELETE" });
       loadKeys();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Could not revoke API key.");
@@ -82,7 +80,7 @@ export default function ApiKeysPage() {
   };
 
   const activeSecretForSnippet =
-    newPlainKey || getStoredApiKey() || "zg_live_...";
+    newPlainKey || getStoredApiKey() || "<YOUR_ZEROGPU_API_KEY>";
 
   const snippets = {
     python: `from openai import OpenAI
@@ -207,7 +205,7 @@ print(res.choices[0].message.content)`,
             </div>
           ) : keys.length === 0 ? (
             <div className="rounded-xl bg-[#F5F5F7] border border-[#E6E8EC] p-8 text-center text-[13.5px] text-[#6E6E73]">
-              No active keys. Create a secret key above to call the API.
+              No API keys created yet.
             </div>
           ) : (
             <div className="zg-card rounded-xl overflow-hidden">

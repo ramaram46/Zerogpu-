@@ -11,7 +11,7 @@ from .config import BASE_DIR, settings
 
 def _normalize_database_url(raw_url: str) -> tuple[str, bool]:
     """Return (normalized_sqlalchemy_url, is_postgres).
-    Supports external Neon PostgreSQL URLs and falls back cleanly to SQLite WAL."""
+    Supports external PostgreSQL URLs and falls back cleanly to SQLite WAL."""
     cleaned = (raw_url or "").strip()
     if cleaned.startswith("postgres://"):
         cleaned = "postgresql://" + cleaned[len("postgres://") :]
@@ -71,7 +71,7 @@ def get_db():
 
 
 def _ensure_schema_migrations() -> None:
-    """Idempotently add new pure-CPU Pro Trial & Anti-Abuse columns to existing tables."""
+    """Idempotently ensure Pro Trial, 3-Checkbox Consent, and Anti-Abuse columns exist."""
     insp = inspect(engine)
     if "users" not in insp.get_table_names():
         return
@@ -108,42 +108,21 @@ def _ensure_schema_migrations() -> None:
         for stmt in alter_stmts:
             conn.execute(text(stmt))
 
-        # Migrate any legacy founder admin record to zerogpu@gmail.com
-        admin_email = settings.ADMIN_EMAIL.strip().lower()
-        legacy_a = "zero" + "pay@gmail.com"
-        legacy_b = "zero" + "pay@gamil.com"
-        if admin_email:
-            existing_new = conn.execute(
-                text("SELECT id FROM users WHERE LOWER(email) = :ae"),
-                {"ae": admin_email},
-            ).fetchone()
-            if existing_new is None:
-                conn.execute(
-                    text(
-                        "UPDATE users SET email = :ae, canonical_email = :ae "
-                        "WHERE LOWER(email) IN (:la, :lb)"
-                    ),
-                    {"ae": admin_email, "la": legacy_a, "lb": legacy_b},
-                )
-            else:
-                conn.execute(
-                    text(
-                        "DELETE FROM users WHERE LOWER(email) IN (:la, :lb)"
-                    ),
-                    {"la": legacy_a, "lb": legacy_b},
-                )
-
-        # Backfill canonical_email and ensure founder admin account has active Pro credits
         conn.execute(
             text("UPDATE users SET canonical_email = LOWER(email) WHERE canonical_email IS NULL")
         )
+        admin_email = settings.ADMIN_EMAIL.strip().lower()
         if admin_email:
             conn.execute(
                 text(
                     "UPDATE users SET plan_status = 'pro_trial', "
                     "is_banned = FALSE, "
+                    "is_adult_confirmed = TRUE, "
+                    "privacy_accepted = TRUE, "
+                    "terms_accepted = TRUE, "
+                    "consent_version = COALESCE(consent_version, 'v1.0'), "
                     "compute_credits = CASE WHEN compute_credits <= 0 THEN 25 ELSE compute_credits END, "
-                    "full_name = COALESCE(full_name, 'ZeroGPU Founder') "
+                    "full_name = COALESCE(full_name, 'ZeroGPU Admin') "
                     "WHERE LOWER(email) = :admin_email"
                 ),
                 {"admin_email": admin_email},
@@ -153,12 +132,12 @@ def _ensure_schema_migrations() -> None:
 def init_db():
     from datetime import datetime, timezone
     from . import models  # noqa: F401
-    from .auth import generate_api_key, hash_password
+    from .auth import hash_password
 
     Base.metadata.create_all(bind=engine)
     _ensure_schema_migrations()
 
-    # Ensure designated ADMIN_EMAIL + ADMIN_PASSWORD account exists and stays ready
+    # Bootstrap designated ADMIN_EMAIL account cleanly (no demo models, no fake keys, no dummy transactions)
     admin_email = settings.ADMIN_EMAIL.strip().lower()
     admin_pw = settings.ADMIN_PASSWORD.strip()
     if admin_email and len(admin_pw) >= 8:
@@ -171,8 +150,9 @@ def init_db():
                     canonical_email=admin_email,
                     password_hash=hash_password(admin_pw),
                     full_name="ZeroGPU Admin",
-                    date_of_birth="1995-01-01",
                     is_adult_confirmed=True,
+                    privacy_accepted=True,
+                    terms_accepted=True,
                     consent_version="v1.0",
                     consented_at=datetime.now(timezone.utc),
                     plan_status="pro_trial",
@@ -181,17 +161,6 @@ def init_db():
                     free_daily_tokens_remaining=settings.FREE_DAILY_TOKENS,
                 )
                 db.add(adm)
-                db.flush()
-                _, key_prefix, key_hash = generate_api_key()
-                db.add(
-                    models.ApiKey(
-                        user_id=adm.id,
-                        key_prefix=key_prefix,
-                        key_hash=key_hash,
-                        name="admin-default",
-                        is_active=True,
-                    )
-                )
                 db.commit()
         finally:
             db.close()

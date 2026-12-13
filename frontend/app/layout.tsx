@@ -17,7 +17,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "ZeroGPU — 100% Pure-CPU AI Compression & OpenAI-Compatible API",
   description:
-    "Quantize Hugging Face LLMs to IQ1_S, IQ2_XXS, and Q4_K_M on pure CPU (0% GPU/CUDA) with distributed RPC CPU swarm support and a drop-in OpenAI /v1/chat/completions API.",
+    "Quantize Hugging Face LLMs to IQ2_XS, IQ3_XXS, IQ1_S, and Q4_K_M on pure CPU (0% GPU/CUDA) with distributed RPC CPU swarm support and a drop-in OpenAI /v1/chat/completions API.",
 };
 
 export const viewport: Viewport = {

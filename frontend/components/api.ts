@@ -35,6 +35,43 @@ export interface ApiKeyItem {
   created_at: string | null;
 }
 
+export interface BillingLedgerEntry {
+  id: number;
+  description: string;
+  amount_usd: number;
+  free_tokens_used: number;
+  compute_credits_used: number;
+  created_at: string | null;
+}
+
+export interface TelemetrySnapshot {
+  tokens_per_sec: number;
+  ram_saved_gb: number;
+  iq_retention_pct: number;
+  cloud_gpu_cost_usd: number;
+  models_compressed: number;
+  total_ram_saved_gb: number;
+}
+
+export interface PopularModel {
+  hf_repo_id: string;
+  quant_type: QuantPreset;
+  label: string;
+  hint: string;
+  is_default: boolean;
+  category: string;
+  params_b: number;
+  estimated_ram_gb: number;
+  tokens_per_sec_est: number;
+  iq_retention_pct: number;
+}
+
+export interface PopularModelsResponse {
+  popular_models: PopularModel[];
+  default_model: string;
+  default_quant: QuantPreset;
+}
+
 export interface UserProfile {
   id: number;
   email: string;
@@ -171,12 +208,11 @@ export async function apiFetch<T = any>(
     headers,
   });
 
-  if (res.status === 401 && !path.startsWith("/api/admin")) {
+  if (res.status === 401) {
     clearAuthSession();
     if (
       typeof window !== "undefined" &&
-      !window.location.pathname.startsWith("/auth") &&
-      !window.location.pathname.startsWith("/admin")
+      !window.location.pathname.startsWith("/auth")
     ) {
       window.location.href = "/auth/login/";
     }

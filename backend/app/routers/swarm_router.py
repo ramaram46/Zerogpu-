@@ -1,7 +1,8 @@
 """
-ZeroGPU Distributed Pure-CPU Swarm Router (/backend/app/routers/swarm_router.py)
+ZeroGPU Distributed Pure-CPU Swarm & Cluster Router (/backend/app/routers/swarm_router.py)
+- GET /api/cluster/nodes: Real cluster node status + pooled CPU RAM summary.
 - GET /api/swarm/status: Local pure-CPU usable RAM (available * 0.75) + online RPC Swarm capacity.
-- Admin Swarm Node Management (4-Layer Zero-Trust + SSRF-hardened ggml-rpc-server registration).
+- Admin Swarm Node Management (/api/swarm/nodes, /api/swarm/refresh): 4-Layer Zero-Trust + SSRF-hardened.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..auth import get_current_user, require_admin_user, write_admin_audit_log
+from ..auth import get_current_user, is_user_admin, require_admin_user, write_admin_audit_log
 from ..database import get_db
 from ..models import CpuSwarmNode, User
 from ..rate_limit import get_client_ip
@@ -25,7 +26,7 @@ from ..services.cpu_swarm import (
     validate_rpc_host_port,
 )
 
-router = APIRouter(prefix="/api/swarm", tags=["swarm"])
+router = APIRouter(tags=["swarm"])
 
 
 class RegisterSwarmNodePayload(BaseModel):
@@ -35,7 +36,41 @@ class RegisterSwarmNodePayload(BaseModel):
     free_ram_mb: int = Field(default=8192, ge=256, le=4_194_304)
 
 
-@router.get("/status")
+@router.get("/api/cluster/nodes")
+def list_cluster_nodes(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    vm = psutil.virtual_memory()
+    local_avail_mb = round(vm.available / (1024.0 * 1024.0), 1)
+    local_usable_mb = round(local_avail_mb * 0.75, 1)
+    summary = get_online_swarm_summary(db)
+    is_admin = is_user_admin(current_user, db)
+    nodes = db.query(CpuSwarmNode).order_by(CpuSwarmNode.id.asc()).all()
+    return {
+        "local_usable_ram_mb": local_usable_mb,
+        "summary": {
+            "total_nodes": summary["total_nodes"],
+            "online_nodes": summary["online_nodes"],
+            "free_ram_mb": summary["free_ram_mb"],
+            "total_cores": summary["total_cores"],
+        },
+        "nodes": [
+            {
+                "id": n.id,
+                "name": n.name,
+                "host_port": n.host_port if is_admin else "private-rpc-mesh",
+                "cpu_cores": n.cpu_cores,
+                "free_ram_mb": n.free_ram_mb,
+                "is_online": n.is_online,
+                "latency_ms": n.latency_ms,
+            }
+            for n in nodes
+        ],
+    }
+
+
+@router.get("/api/swarm/status")
 def get_swarm_cluster_status(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -63,7 +98,7 @@ def get_swarm_cluster_status(
     }
 
 
-@router.get("/nodes")
+@router.get("/api/swarm/nodes")
 def list_swarm_nodes(
     admin_user: User = Depends(require_admin_user),
     db: Session = Depends(get_db),
@@ -86,7 +121,7 @@ def list_swarm_nodes(
     }
 
 
-@router.post("/nodes", status_code=status.HTTP_201_CREATED)
+@router.post("/api/swarm/nodes", status_code=status.HTTP_201_CREATED)
 def add_swarm_node(
     payload: RegisterSwarmNodePayload,
     request: Request,
@@ -139,7 +174,7 @@ def add_swarm_node(
     }
 
 
-@router.post("/refresh")
+@router.post("/api/swarm/refresh")
 def refresh_nodes(
     admin_user: User = Depends(require_admin_user),
     db: Session = Depends(get_db),
@@ -153,7 +188,7 @@ def refresh_nodes(
     }
 
 
-@router.delete("/nodes/{node_id}")
+@router.delete("/api/swarm/nodes/{node_id}")
 def revoke_swarm_node(
     node_id: int,
     request: Request,

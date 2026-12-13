@@ -8,26 +8,11 @@ class SignupRequest(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
     full_name: Optional[str] = Field(default=None, max_length=120)
-    date_of_birth: Optional[str] = Field(default=None, max_length=16)
-    age_confirmed: Optional[bool] = None
-    privacy_accepted: Optional[bool] = None
-    terms_accepted: Optional[bool] = None
-    is_adult_confirmed: Optional[bool] = None
-    privacy_consent_accepted: Optional[bool] = None
-    invite_code: Optional[str] = Field(default=None, max_length=48)
-    pow_challenge: Optional[str] = Field(default=None, max_length=256)
-    pow_nonce: Optional[str] = Field(default=None, max_length=64)
 
 
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=1, max_length=128)
-    date_of_birth: Optional[str] = Field(default=None, max_length=16)
-    age_confirmed: Optional[bool] = None
-    privacy_accepted: Optional[bool] = None
-    terms_accepted: Optional[bool] = None
-    is_adult_confirmed: Optional[bool] = None
-    privacy_consent_accepted: Optional[bool] = None
 
 
 class AuthResponse(BaseModel):
@@ -39,11 +24,6 @@ class AuthResponse(BaseModel):
     is_admin: bool = False
     plan_status: str = "free"
     compute_credits: int = 0
-    is_adult_confirmed: bool = True
-    privacy_accepted: bool = True
-    terms_accepted: bool = True
-    consent_version: str = "v1.0"
-    consented_at: Optional[str] = None
 
 
 class ActivateTrialRequest(BaseModel):

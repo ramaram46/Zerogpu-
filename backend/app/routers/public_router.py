@@ -106,3 +106,13 @@ def legal_terms_metadata():
         "zero_card_collection": True,
         "url": "/terms/",
     }
+
+
+@router.get("/legal/help")
+def legal_help_metadata():
+    return {
+        "document": "ZeroGPU Help & Support",
+        "official_contact_email": "zerogpu@gmail.com",
+        "support_email": "zerogpu@gmail.com",
+        "url": "/help/",
+    }

@@ -7,12 +7,11 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
-from .auth import bearer_scheme, require_stealth_admin_identity
+from .auth import bearer_scheme
 from .config import settings
 from .database import SessionLocal, get_db, init_db
 from .models import User
-from .routers.admin_router import router as admin_router, sync_runtime_settings_from_db
-from .routers.auth_router import router as auth_router
+from .routers.auth_router import keys_router, router as auth_router
 from .routers.billing import router as billing_router
 from .routers.models_router import router as models_router
 from .routers.openai_router import router as openai_router
@@ -30,11 +29,6 @@ from engine.benchmarker import ensure_engine_binaries  # noqa: E402
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    db = SessionLocal()
-    try:
-        sync_runtime_settings_from_db(db)
-    finally:
-        db.close()
     Path(settings.MODELS_DIR).mkdir(parents=True, exist_ok=True)
     ensure_engine_binaries()
     job_broker.ensure_worker_started()
@@ -44,7 +38,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="ZeroGPU — 100% Pure-CPU AI Compression & Distributed Inference API",
     version="2.0.0",
-    description="Quantize Hugging Face LLMs to IQ1_S / IQ2_XXS / Q4_K_M on pure CPU (0% GPU/CUDA) and serve OpenAI-compatible /v1/chat/completions.",
+    description="Quantize Hugging Face LLMs to IQ2_XS / IQ3_XXS / IQ1_S / Q4_K_M on pure CPU (0% GPU/CUDA) and serve OpenAI-compatible /v1/chat/completions.",
     lifespan=lifespan,
     docs_url=None,
     redoc_url=None,
@@ -102,54 +96,10 @@ def _stealth_not_found_response(request: Request):
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
 
 
-def _serve_stealth_admin_asset(filename: str) -> FileResponse:
-    admin_root = _www_root() / "admin"
-    target = (admin_root / filename).resolve()
-    if not str(target).startswith(str(admin_root.resolve())) or not target.is_file():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
-    return FileResponse(
-        path=str(target),
-        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
-    )
-
-
-@app.get("/admin", include_in_schema=False)
-@app.get("/admin/", include_in_schema=False)
-def stealth_admin_page(
-    request: Request,
-    credentials=Depends(bearer_scheme),
-    db=Depends(get_db),
-):
-    try:
-        require_stealth_admin_identity(request=request, credentials=credentials, db=db)
-    except HTTPException:
-        return _stealth_not_found_response(request)
-    return _serve_stealth_admin_asset("index.html")
-
-
-@app.get("/admin/{subpath:path}", include_in_schema=False)
-def stealth_admin_subpath(
-    subpath: str,
-    request: Request,
-    credentials=Depends(bearer_scheme),
-    db=Depends(get_db),
-):
-    try:
-        require_stealth_admin_identity(request=request, credentials=credentials, db=db)
-    except HTTPException:
-        return _stealth_not_found_response(request)
-    clean = subpath.strip("/")
-    if not clean or clean == "index.html":
-        return _serve_stealth_admin_asset("index.html")
-    if clean == "index.txt":
-        return _serve_stealth_admin_asset("index.txt")
-    return _stealth_not_found_response(request)
-
-
 app.include_router(public_router)
 app.include_router(auth_router)
+app.include_router(keys_router)
 app.include_router(models_router)
 app.include_router(openai_router)
 app.include_router(billing_router)
 app.include_router(swarm_router)
-app.include_router(admin_router)

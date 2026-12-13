@@ -18,6 +18,15 @@ interface UsageLogItem {
   created_at: string | null;
 }
 
+interface TransactionItem {
+  id: number;
+  provider: string;
+  provider_session_id: string;
+  amount_usd: number;
+  status: string;
+  created_at: string | null;
+}
+
 interface BillingSummary {
   enable_payments: boolean;
   plan_status: string;
@@ -32,6 +41,7 @@ interface BillingSummary {
   free_daily_tokens_limit: number;
   price_per_1m_tokens: number;
   usage_logs: UsageLogItem[];
+  transactions?: TransactionItem[];
 }
 
 export default function BillingPage() {
@@ -42,7 +52,7 @@ export default function BillingPage() {
 
   const loadSummary = useCallback(() => {
     Promise.all([
-      apiFetch<BillingSummary>("/api/billing/summary"),
+      apiFetch<BillingSummary>("/api/billing/ledger"),
       apiFetch<UserProfile>("/api/auth/me"),
     ])
       .then(([sumRes, meRes]) => {
@@ -161,7 +171,7 @@ export default function BillingPage() {
                   Early Access Pro · $0 first month
                 </div>
                 <p className="text-[13px] text-[#6E6E73]">
-                  1 credit per model conversion · Q4_K_M, IQ3_XS, IQ2_XXS, and IQ1_S formats included.
+                  1 credit per model conversion · IQ2_XS, IQ3_XXS, IQ1_S, and Q4_K_M formats included.
                 </p>
               </div>
               {isProActive ? (
@@ -179,6 +189,53 @@ export default function BillingPage() {
                 </button>
               )}
             </div>
+
+            {/* Transactions Ledger */}
+            <section className="space-y-3">
+              <h2 className="text-[15px] font-semibold text-[#1D1D1F]">
+                Transactions
+              </h2>
+              {!summary?.transactions || summary.transactions.length === 0 ? (
+                <div className="rounded-xl bg-[#F5F5F7] border border-[#E6E8EC] p-8 text-center text-[13.5px] text-[#6E6E73]">
+                  No transactions yet.
+                </div>
+              ) : (
+                <div className="zg-card rounded-xl overflow-hidden">
+                  <table className="w-full text-left border-collapse text-[13px] zg-tabular">
+                    <thead>
+                      <tr className="bg-[#F7F8FA] border-b border-[#E6E8EC] text-[11.5px] font-medium text-[#6E6E73]">
+                        <th className="py-2.5 px-4">Reference</th>
+                        <th className="py-2.5 px-3">Amount</th>
+                        <th className="py-2.5 px-3">Status</th>
+                        <th className="py-2.5 px-4 text-right hidden sm:table-cell">
+                          Date
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EDF0F4]">
+                      {summary.transactions.map((t) => (
+                        <tr key={t.id} className="hover:bg-[#FAFAFC]">
+                          <td className="py-3 px-4 font-mono text-xs text-[#1D1D1F] break-all">
+                            {t.provider_session_id}
+                          </td>
+                          <td className="py-3 px-3 font-mono text-xs text-[#1D1D1F]">
+                            ${t.amount_usd.toFixed(2)}
+                          </td>
+                          <td className="py-3 px-3 font-mono text-xs text-[#6E6E73]">
+                            {t.status}
+                          </td>
+                          <td className="py-3 px-4 font-mono text-xs text-[#6E6E73] text-right hidden sm:table-cell">
+                            {t.created_at
+                              ? new Date(t.created_at).toLocaleDateString()
+                              : "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
 
             {/* Usage Ledger */}
             <section className="space-y-3">

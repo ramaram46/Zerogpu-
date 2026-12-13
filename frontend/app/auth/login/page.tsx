@@ -108,11 +108,7 @@ export default function LoginPage() {
       }
 
       saveAuthSession(data.access_token, data.api_key, data.email);
-      if (data.is_admin) {
-        router.push("/admin/");
-      } else {
-        router.push("/dashboard/");
-      }
+      router.push("/dashboard/");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Sign in failed.");
     } finally {

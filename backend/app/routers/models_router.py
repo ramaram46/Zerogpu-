@@ -172,6 +172,80 @@ def list_models(
     }
 
 
+@router.get("/popular")
+def list_popular_models():
+    """
+    Return pre-configured popular open-source models ready for one-click compression.
+    All are pure-CPU friendly, coding-capable, and under ~10GB quantized.
+    """
+    return {
+        "popular_models": [
+            {
+                "hf_repo_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
+                "quant_type": "Q4_K_M",
+                "label": "Qwen2.5-Coder 3B",
+                "hint": "3B · Best coding · ~4GB RAM · Default",
+                "is_default": True,
+                "category": "coding",
+                "params_b": 3,
+                "estimated_ram_gb": 4,
+                "tokens_per_sec_est": 30,
+                "iq_retention_pct": 92,
+            },
+            {
+                "hf_repo_id": "Qwen/Qwen2.5-Coder-7B-Instruct",
+                "quant_type": "Q4_K_M",
+                "label": "Qwen2.5-Coder 7B",
+                "hint": "7B · Stronger coding · ~7GB RAM",
+                "is_default": False,
+                "category": "coding",
+                "params_b": 7,
+                "estimated_ram_gb": 7,
+                "tokens_per_sec_est": 18,
+                "iq_retention_pct": 93,
+            },
+            {
+                "hf_repo_id": "deepseek-ai/deepseek-coder-6.7b-instruct",
+                "quant_type": "Q4_K_M",
+                "label": "DeepSeek-Coder 6.7B",
+                "hint": "6.7B · Classic coding model · ~6GB RAM",
+                "is_default": False,
+                "category": "coding",
+                "params_b": 6.7,
+                "estimated_ram_gb": 6,
+                "tokens_per_sec_est": 20,
+                "iq_retention_pct": 91,
+            },
+            {
+                "hf_repo_id": "codellama/CodeLlama-7b-Instruct-hf",
+                "quant_type": "Q4_K_M",
+                "label": "CodeLlama 7B",
+                "hint": "7B · Meta's coding model · ~7GB RAM",
+                "is_default": False,
+                "category": "coding",
+                "params_b": 7,
+                "estimated_ram_gb": 7,
+                "tokens_per_sec_est": 17,
+                "iq_retention_pct": 90,
+            },
+            {
+                "hf_repo_id": "microsoft/Phi-3-mini-4k-instruct",
+                "quant_type": "Q4_K_M",
+                "label": "Phi-3 Mini 4K",
+                "hint": "3.8B · Microsoft's small model · ~3.5GB RAM",
+                "is_default": False,
+                "category": "general",
+                "params_b": 3.8,
+                "estimated_ram_gb": 3.5,
+                "tokens_per_sec_est": 35,
+                "iq_retention_pct": 88,
+            },
+        ],
+        "default_model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+        "default_quant": "Q4_K_M",
+    }
+
+
 @router.post("/compress", status_code=status.HTTP_202_ACCEPTED)
 async def start_compression(
     payload: CompressRequest,
