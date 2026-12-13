@@ -188,7 +188,7 @@ python engine/distiller.py --teacher deepseek-ai/DeepSeek-R1-Distill-7B --studen
 - **Stealth admin protection** — HTTP 404 for undiscovered admin routes
 - **Pure-CPU only** — no GPU/CUDA telemetry leaves your machine
 - **`ZEROGPU_LOCAL_ONLY=true`** — bypasses all cloud GPU routing when set
-- **Official contact**: `zerogpu@gmail.com`
+- **Official contact**: `ramaramsuthar46@gmail.com'
 
 ---
 
@@ -204,7 +204,7 @@ python engine/distiller.py --teacher deepseek-ai/DeepSeek-R1-Distill-7B --studen
 
 ## 📞 Support & Contact
 
-- **Email**: zerogpu@gmail.com
+- **Email**: ramaramsuthar46@gmail.com
 - **Issues**: https://github.com/zerogpu/zerogpu/issues
 - **Guide**: https://zerogpu-guide.netlify.app
 
